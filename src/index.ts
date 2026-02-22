@@ -16,6 +16,7 @@ import {
   handleResume,
   handleRestart,
   handleRetry,
+  handleSchedule,
   handleText,
   handleVoice,
   handlePhoto,
@@ -24,6 +25,7 @@ import {
   handleVideo,
   handleCallback,
 } from "./handlers";
+import { initScheduler } from "./schedule-init";
 
 // Create bot instance
 const bot = new Bot(TELEGRAM_TOKEN);
@@ -58,6 +60,7 @@ bot.command("status", handleStatus);
 bot.command("resume", handleResume);
 bot.command("restart", handleRestart);
 bot.command("retry", handleRetry);
+bot.command("schedule", handleSchedule);
 
 // ============== Message Handlers ==============
 
@@ -102,6 +105,10 @@ console.log("Starting bot...");
 // Get bot info first
 const botInfo = await bot.api.getMe();
 console.log(`Bot started: @${botInfo.username}`);
+
+// Initialize scheduler
+const scheduler = initScheduler(bot);
+console.log(`Scheduler initialized`);
 
 // Check for pending restart message to update
 if (existsSync(RESTART_FILE)) {

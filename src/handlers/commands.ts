@@ -8,6 +8,7 @@ import type { Context } from "grammy";
 import { session } from "../session";
 import { WORKING_DIR, ALLOWED_USERS, RESTART_FILE } from "../config";
 import { isAuthorized } from "../security";
+import { getScheduler } from "../schedule-init";
 
 /**
  * /start - Show welcome message and status.
@@ -299,4 +300,88 @@ export async function handleRetry(ctx: Context): Promise<void> {
   } as Context;
 
   await handleText(fakeCtx);
+}
+
+/**
+ * /schedule - Manage scheduled tasks.
+ *
+ * Usage:
+ *   /schedule             - List all tasks
+ *   /schedule list        - List all tasks
+ *   /schedule add <id> <cron> <prompt>  - Add a scheduled task
+ *   /schedule remove <id> - Remove a scheduled task
+ */
+export async function handleSchedule(ctx: Context): Promise<void> {
+  const userId = ctx.from?.id;
+
+  if (!isAuthorized(userId, ALLOWED_USERS)) {
+    await ctx.reply("Unauthorized.");
+    return;
+  }
+
+  const scheduler = getScheduler();
+  const text = ctx.message?.text || "";
+  const parts = text.split(" ").slice(1); // Remove /schedule
+
+  if (parts.length === 0 || parts[0] === "list") {
+    const tasks = scheduler.list();
+    if (tasks.length === 0) {
+      await ctx.reply("📭 沒有排程任務");
+      return;
+    }
+    const list = tasks
+      .map(
+        (t) =>
+          `• <b>${t.id}</b>: ${t.description}\n  <code>${t.cronExpr}</code> | ${t.createdAt.slice(0, 10)}`
+      )
+      .join("\n\n");
+    await ctx.reply(`📋 排程任務：\n\n${list}`, { parse_mode: "HTML" });
+    return;
+  }
+
+  if (parts[0] === "add") {
+    const id = parts[1];
+    const cronExpr = parts[2];
+    const prompt = parts.slice(3).join(" ");
+
+    if (!id || !cronExpr || !prompt) {
+      await ctx.reply(
+        "用法：\n<code>/schedule add &lt;id&gt; &lt;cron&gt; &lt;prompt&gt;</code>\n\n" +
+          "範例：\n<code>/schedule add news \"0 9 * * *\" 幫我摘要今天的科技新聞</code>\n" +
+          '<code>/schedule add btc "0 */4 * * *" BTC 目前價格和 24h 漲跌幅</code>',
+        { parse_mode: "HTML" }
+      );
+      return;
+    }
+
+    try {
+      scheduler.add({
+        id,
+        cronExpr,
+        prompt,
+        chatId: ctx.chat!.id,
+        description: prompt.slice(0, 50),
+      });
+      await ctx.reply(`✅ 排程已建立：<b>${id}</b>\n⏰ <code>${cronExpr}</code>`, {
+        parse_mode: "HTML",
+      });
+    } catch (err) {
+      await ctx.reply(`❌ 排程建立失敗：${err}`);
+    }
+    return;
+  }
+
+  if (parts[0] === "remove" || parts[0] === "rm") {
+    const removed = scheduler.remove(parts[1]!);
+    await ctx.reply(removed ? `✅ 已移除 ${parts[1]}` : "❌ 找不到該排程");
+    return;
+  }
+
+  await ctx.reply(
+    "未知指令。用法：\n" +
+      "<code>/schedule list</code>\n" +
+      "<code>/schedule add &lt;id&gt; &lt;cron&gt; &lt;prompt&gt;</code>\n" +
+      "<code>/schedule remove &lt;id&gt;</code>",
+    { parse_mode: "HTML" }
+  );
 }
